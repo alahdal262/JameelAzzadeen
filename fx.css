@@ -1,0 +1,96 @@
+/* fx.css — motion layer driven by fx.ts (data-* attributes only). */
+
+@property --fx-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* ── Reveal on scroll ─────────────────────────────────────────────────────── */
+[data-fx='pre'] { opacity: 0; }
+[data-fx='in'] {
+  animation: fx-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) var(--fx-delay, 0ms) both;
+}
+@keyframes fx-rise {
+  from { opacity: 0; translate: 0 28px; scale: 0.985; filter: blur(6px); }
+  to   { opacity: 1; translate: 0 0;    scale: 1;     filter: blur(0); }
+}
+
+/* ── Light travelling round photo edges ───────────────────────────────────── */
+[data-fx-edge='rel'] { position: relative; }
+[data-fx-edge]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--fx-a),
+    transparent 0deg 250deg,
+    rgba(253, 230, 138, 0.45) 280deg,
+    rgba(255, 255, 255, 1) 316deg,
+    rgba(251, 191, 36, 0.85) 336deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: fx-orbit 7s linear infinite paused;
+}
+[data-fx-edge][data-fx-vis]::after { animation-play-state: running; }
+[data-fx-edge]:hover::after { animation-duration: 2.6s; }
+@keyframes fx-orbit { to { --fx-a: 360deg; } }
+
+/* Slow drift on large framed photos while on screen */
+[data-fx-drift][data-fx-vis] > img {
+  animation: fx-drift 18s ease-in-out infinite alternate;
+}
+@keyframes fx-drift {
+  from { scale: 1; }
+  to   { scale: 1.07; }
+}
+
+/* ── Light sweep + glow on filled buttons ─────────────────────────────────── */
+[data-fx-btn='rel'] { position: relative; }
+[data-fx-btn] {
+  overflow: hidden;
+  isolation: isolate;
+  transition: box-shadow 0.35s ease, translate 0.35s ease;
+}
+[data-fx-btn]::before {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px 0;
+  width: 42%;
+  z-index: 1;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-160%) skewX(-20deg);
+  pointer-events: none;
+  animation: fx-shine 5s ease-in-out infinite paused;
+}
+[data-fx-btn][data-fx-vis]::before { animation-play-state: running; }
+[data-fx-btn]:hover::before { animation: fx-shine-now 0.9s ease-out; }
+[data-fx-btn]:hover {
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45), 0 10px 32px -8px rgba(251, 191, 36, 0.6);
+  translate: 0 -2px;
+}
+@keyframes fx-shine {
+  0%, 62% { transform: translateX(-160%) skewX(-20deg); }
+  88%, 100% { transform: translateX(340%) skewX(-20deg); }
+}
+@keyframes fx-shine-now {
+  from { transform: translateX(-160%) skewX(-20deg); }
+  to   { transform: translateX(340%) skewX(-20deg); }
+}
+
+/* ── Visitors who ask for less motion get none of it ──────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-fx] { opacity: 1 !important; animation: none !important; }
+  [data-fx-edge]::after,
+  [data-fx-btn]::before { display: none; }
+  [data-fx-drift] > img { animation: none !important; }
+  [data-fx-btn]:hover { translate: none; }
+}
