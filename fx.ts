@@ -124,6 +124,10 @@ function scan() {
   root.querySelectorAll<HTMLElement>(HEAD_SEL).forEach(h => {
     if (!skipped(h) && !insideCard(h) && !hasOwnOpacity(h) && !isSlide(h)) markReveal(h);
   });
+  root.querySelectorAll<HTMLElement>('section p, section ul, section blockquote').forEach(p => {
+    if ((p.textContent || '').trim().length < 40) return;
+    if (!skipped(p) && !insideCard(p) && !hasOwnOpacity(p) && !isSlide(p) && inFlow(p) && !p.closest('[data-fx]')) markReveal(p);
+  });
 
   root.querySelectorAll<HTMLImageElement>('img').forEach(img => {
     if (skipped(img)) return;
@@ -150,20 +154,17 @@ function start() {
   scheduleScan();
 }
 
-function stop() {
-  revealIo?.disconnect();
-  visIo?.disconnect();
-  mo?.disconnect();
-  revealIo = visIo = null;
-  mo = null;
-  window.removeEventListener('resize', scheduleScan);
-  document.querySelectorAll<HTMLElement>('[data-fx]').forEach(el => el.removeAttribute('data-fx'));
-  document.querySelectorAll<HTMLElement>('[data-fx-vis]').forEach(el => el.removeAttribute('data-fx-vis'));
-}
-
 export function initFx() {
   if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
-  const apply = () => (reduceMq?.matches ? stop() : start());
+  const html = document.documentElement;
+  // Older Safari (< 16.4) cannot animate a registered angle; use the sweep fallback there.
+  if (!(window.CSS && 'registerProperty' in window.CSS)) html.dataset.fxNoprop = '';
+  // "Reduce motion" on the device: keep a gentle fade, drop movement and looping light.
+  const apply = () => {
+    if (reduceMq?.matches) html.dataset.fxCalm = '';
+    else html.removeAttribute('data-fx-calm');
+    start();
+  };
   apply();
   reduceMq?.addEventListener?.('change', apply);
 }

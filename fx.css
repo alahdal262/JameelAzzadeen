@@ -9,11 +9,11 @@
 /* ── Reveal on scroll ─────────────────────────────────────────────────────── */
 [data-fx='pre'] { opacity: 0; }
 [data-fx='in'] {
-  animation: fx-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) var(--fx-delay, 0ms) both;
+  animation: fx-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--fx-delay, 0ms) both;
 }
 @keyframes fx-rise {
-  from { opacity: 0; translate: 0 28px; scale: 0.985; filter: blur(6px); }
-  to   { opacity: 1; translate: 0 0;    scale: 1;     filter: blur(0); }
+  from { opacity: 0; translate: 0 40px; scale: 0.96; filter: blur(8px); }
+  to   { opacity: 1; translate: 0 0;    scale: 1;    filter: blur(0); }
 }
 
 /* ── Light travelling round photo edges ───────────────────────────────────── */
@@ -44,13 +44,24 @@
 [data-fx-edge]:hover::after { animation-duration: 2.6s; }
 @keyframes fx-orbit { to { --fx-a: 360deg; } }
 
+/* Browsers that cannot animate the angle (older iPhones): a diagonal sweep instead */
+[data-fx-noprop] [data-fx-edge]::after {
+  background: linear-gradient(115deg, transparent 35%, rgba(253, 230, 138, 0.5) 45%, #fff 50%, rgba(251, 191, 36, 0.7) 55%, transparent 65%) 0 0 / 300% 300%;
+  animation-name: fx-sweep;
+  animation-duration: 4.5s;
+}
+@keyframes fx-sweep {
+  from { background-position: 100% 100%; }
+  to   { background-position: 0% 0%; }
+}
+
 /* Slow drift on large framed photos while on screen */
 [data-fx-drift][data-fx-vis] > img {
-  animation: fx-drift 18s ease-in-out infinite alternate;
+  animation: fx-drift 16s ease-in-out infinite alternate;
 }
 @keyframes fx-drift {
   from { scale: 1; }
-  to   { scale: 1.07; }
+  to   { scale: 1.08; }
 }
 
 /* ── Light sweep + glow on filled buttons ─────────────────────────────────── */
@@ -58,7 +69,7 @@
 [data-fx-btn] {
   overflow: hidden;
   isolation: isolate;
-  transition: box-shadow 0.35s ease, translate 0.35s ease;
+  transition: box-shadow 0.35s ease, translate 0.35s ease, scale 0.15s ease;
 }
 [data-fx-btn]::before {
   content: '';
@@ -66,10 +77,10 @@
   inset: -2px auto -2px 0;
   width: 42%;
   z-index: 1;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent);
   transform: translateX(-160%) skewX(-20deg);
   pointer-events: none;
-  animation: fx-shine 5s ease-in-out infinite paused;
+  animation: fx-shine 4.5s ease-in-out infinite paused;
 }
 [data-fx-btn][data-fx-vis]::before { animation-play-state: running; }
 [data-fx-btn]:hover::before { animation: fx-shine-now 0.9s ease-out; }
@@ -77,20 +88,33 @@
   box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45), 0 10px 32px -8px rgba(251, 191, 36, 0.6);
   translate: 0 -2px;
 }
+[data-fx-btn]:active { scale: 0.96; }
 @keyframes fx-shine {
-  0%, 62% { transform: translateX(-160%) skewX(-20deg); }
-  88%, 100% { transform: translateX(340%) skewX(-20deg); }
+  0%, 55% { transform: translateX(-160%) skewX(-20deg); }
+  85%, 100% { transform: translateX(340%) skewX(-20deg); }
 }
 @keyframes fx-shine-now {
   from { transform: translateX(-160%) skewX(-20deg); }
   to   { transform: translateX(340%) skewX(-20deg); }
 }
 
-/* ── Visitors who ask for less motion get none of it ──────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  [data-fx] { opacity: 1 !important; animation: none !important; }
-  [data-fx-edge]::after,
-  [data-fx-btn]::before { display: none; }
-  [data-fx-drift] > img { animation: none !important; }
-  [data-fx-btn]:hover { translate: none; }
+/* ── Phones (no hover): livelier light, a soft glow pulse, and touch feedback ─ */
+@media (hover: none) {
+  [data-fx-edge]::after { padding: 2.5px; animation-duration: 5s; }
+  [data-fx-btn]::before { animation-duration: 3.2s; }
+  [data-fx-btn][data-fx-vis] { animation: fx-pulse 3.2s ease-in-out infinite; }
+  [data-fx-btn]:active { scale: 0.95; }
 }
+@keyframes fx-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+  50%      { box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35), 0 8px 26px -8px rgba(251, 191, 36, 0.55); }
+}
+
+/* ── Device asks to reduce motion: a gentle fade only, no movement or loops ── */
+[data-fx-calm] [data-fx='in'] { animation: fx-fade 0.6s ease var(--fx-delay, 0ms) both; }
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+[data-fx-calm] [data-fx-edge]::after,
+[data-fx-calm] [data-fx-btn]::before { display: none; }
+[data-fx-calm] [data-fx-drift] > img,
+[data-fx-calm] [data-fx-btn] { animation: none !important; }
+[data-fx-calm] [data-fx-btn]:hover { translate: none; }
