@@ -1,8 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Facebook, Twitter, ChevronLeft, ChevronRight, ExternalLink, Pause, Play, Quote } from 'lucide-react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Facebook, Twitter, ArrowUpLeft, Quote } from 'lucide-react';
 import { SOCIAL_POSTS, SocialPost } from '../data/socialPosts';
 
-// ─── twttr typings (widgets.js is loaded in index.html) ─────────────────────
+// "آراء ومنشورات من منصات التواصل" — a wall of voices instead of a one-card slider.
+// Featured post on top, platform filter, masonry of light cards (no hot-linked
+// Facebook images: their signed URLs expire), "show more" in steps, and the
+// owner's own thank-you post as the closing card.
+
 declare global {
   interface Window {
     twttr?: {
@@ -18,501 +22,309 @@ declare global {
   }
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-const hostFromUrl = (url: string) => {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+const FEATURED_ID = 11;
+const THANKS_ID = 25;
+const PAGE = 9;
+
+type Filter = 'all' | 'facebook' | 'twitter';
+type MaybeAvailable = SocialPost & { available?: boolean };
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const ar = (n: number) => String(n).replace(/\d/g, d => AR_DIGITS[Number(d)]);
+
+const isPublicPost = (p: SocialPost) => {
+  if ((p as MaybeAvailable).available === false) return false;
+  return p.type === 'twitter' || (p.title || '').trim().length > 0;
 };
 
-const extractTweetId = (url: string): string | null => {
+const postUrl = (p: SocialPost) => p.canonicalUrl || p.sourceUrl;
+
+const clean = (t: string) =>
+  (t || '')
+    .replace(/\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(\.\.\.|…)$/, '')
+    .trim();
+
+const initialOf = (name: string) => {
+  const n = (name || '').trim().replace(/^(م\.|د\.|الكاتبة |الكاتب |ابو |أبو )/, '');
+  return [...n][0] || '؟';
+};
+
+const handleOf = (url: string) => {
+  const m = url.match(/x\.com\/([^/]+)\//) || url.match(/twitter\.com\/([^/]+)\//);
+  return m ? `@${m[1]}` : 'X';
+};
+
+const tweetIdOf = (url: string) => {
   const m = url.match(/status\/(\d+)/);
   return m ? m[1] : null;
 };
 
-const initialFromName = (name: string) => {
-  const trimmed = (name || '').trim();
-  if (!trimmed) return '؟';
-  return [...trimmed][0] || '؟';
-};
-
-// Skip posts that are unavailable (deleted, private, or the scraper couldn't read them).
-// `available` is set by the scraper; defaults to true for backwards compatibility.
-// Twitter posts always pass (availability checked client-side by widgets.js).
-type MaybeAvailable = SocialPost & { available?: boolean };
-const isPublicPost = (p: SocialPost) => {
-  const post = p as MaybeAvailable;
-  if (post.available === false) return false;
-  return (p.title && p.title.trim().length > 0) || p.type === 'twitter';
-};
-
-// ─── Shared card chrome (header + footer wrapping) ──────────────────────────
-const CardShell: React.FC<{
-  accent: string;
-  platformName: string;
-  PlatformIcon: typeof Facebook;
-  targetUrl: string;
-  children: React.ReactNode;
-}> = ({ accent, platformName, PlatformIcon, targetUrl, children }) => (
-  <article
-    className="relative h-full flex flex-col rounded-3xl overflow-hidden border border-white/10 hover:border-gold-500/40 transition-all duration-500 shadow-[0_25px_80px_-20px_rgba(0,0,0,0.7)]"
-    style={{
-      background:
-        `linear-gradient(135deg, rgba(15,23,42,0.95) 0%, rgba(2,6,23,0.98) 60%, ${accent}10 100%)`,
-    }}
-  >
-    {/* Gold top accent line */}
-    <div className="absolute top-0 left-12 right-12 h-px bg-gradient-to-r from-transparent via-gold-400/60 to-transparent z-10" />
-    {/* Decorative glow blob — top-right */}
-    <div
-      className="absolute -top-24 -right-24 w-72 h-72 rounded-full blur-[110px] opacity-25 pointer-events-none"
-      style={{ background: accent }}
-    />
-
-    {/* Header (platform only — author appears inside body) */}
-    <header className="relative z-10 flex items-center justify-between px-5 lg:px-6 py-3.5 border-b border-white/10 bg-gradient-to-l from-black/40 via-slate-900/40 to-slate-900/60">
-      <div className="flex items-center gap-3">
-        <div
-          className="w-9 h-9 rounded-full flex items-center justify-center shadow-lg"
-          style={{
-            backgroundColor: `${accent}22`,
-            border: `1px solid ${accent}66`,
-          }}
-        >
-          <PlatformIcon size={16} style={{ color: accent }} />
-        </div>
-        <div className="flex flex-col">
-          <span className="text-white font-bold text-sm leading-tight">منشور على {platformName}</span>
-          <span className="text-white/40 text-[11px] tracking-wider mt-0.5">منصة التواصل الاجتماعي</span>
-        </div>
-      </div>
-      <a
-        href={targetUrl}
-        target="_blank"
-        rel="noreferrer"
-        onClick={e => e.stopPropagation()}
-        className="hidden sm:inline-flex items-center gap-1.5 text-xs text-white/70 hover:text-gold-300 transition-colors px-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-gold-500/10 border border-white/10 hover:border-gold-500/40 font-bold"
-      >
-        <ExternalLink size={11} />
-        <span>الأصل</span>
-      </a>
-    </header>
-
-    {/* Body */}
-    <div className="relative z-10 flex-1 flex flex-col min-h-0">{children}</div>
-
-    {/* Source footer */}
-    <div className="relative z-10 px-5 lg:px-6 py-2.5 border-t border-white/10 bg-black/40 backdrop-blur-sm flex items-center gap-3">
-      <span className="inline-flex items-center gap-1.5 text-[10px] text-gold-300/90 font-bold tracking-widest shrink-0 uppercase">
-        <Quote size={10} />
-        المصدر
-      </span>
-      <a
-        href={targetUrl}
-        target="_blank"
-        rel="noreferrer"
-        onClick={e => e.stopPropagation()}
-        className="text-[11px] text-white/55 hover:text-gold-300 transition-colors truncate flex-1 font-mono"
-        dir="ltr"
-      >
-        {hostFromUrl(targetUrl)}
-      </a>
-      <ExternalLink size={11} className="text-white/30 shrink-0" />
-    </div>
-  </article>
+const LinkArrow: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <ArrowUpLeft size={size} strokeWidth={2.4} aria-hidden="true" />
 );
 
-// ─── Twitter card — uses official widgets.js (lazy) ─────────────────────────
-const TwitterCard: React.FC<{
-  post: SocialPost;
-  isActive: boolean;
-  onUnavailable?: (postId: number) => void;
-}> = ({ post, isActive, onUnavailable }) => {
-  const tweetId = useMemo(() => extractTweetId(post.sourceUrl), [post.sourceUrl]);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [rendered, setRendered] = useState(false);
-  const accent = '#1DA1F2';
+const Avatar: React.FC<{ post: SocialPost; large?: boolean }> = ({ post, large }) => (
+  <span
+    aria-hidden="true"
+    className={`${large ? 'w-14 h-14 text-2xl' : 'w-11 h-11 text-lg'} shrink-0 rounded-full flex items-center justify-center bg-slate-800 border border-gold-400/40 text-gold-400 font-heading font-black`}
+  >
+    {post.type === 'twitter' ? '@' : initialOf(post.title)}
+  </span>
+);
 
-  useEffect(() => {
-    if (!isActive || rendered || !tweetId || !containerRef.current) return;
-    let cancelled = false;
-    const markUnavailable = () => {
-      if (!cancelled && onUnavailable) onUnavailable(post.id);
-    };
-    const tryRender = () => {
-      if (cancelled) return;
-      if (window.twttr?.widgets?.createTweet && containerRef.current) {
-        window.twttr.widgets.createTweet(tweetId, containerRef.current, {
-          theme: 'dark',
-          lang: 'ar',
-          dnt: true,
-          conversation: 'none',
-          cards: 'visible',
-          align: 'center',
-        }).then((node) => {
-          if (cancelled) return;
-          // widgets.createTweet resolves with `undefined` when the tweet is deleted/private
-          if (!node) {
-            markUnavailable();
-            return;
-          }
-          setRendered(true);
-        }).catch(() => { markUnavailable(); });
-      } else {
-        setTimeout(tryRender, 400);
-      }
-    };
-    tryRender();
-    return () => { cancelled = true; };
-  }, [isActive, rendered, tweetId, onUnavailable, post.id]);
+// X card: shows the handle; the official tweet embed loads only when asked
+// (widgets.js is slow and some tweets are deleted), then falls back to the link.
+const TweetCard: React.FC<{ post: SocialPost }> = ({ post }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'shown' | 'failed'>('idle');
+  const id = tweetIdOf(post.sourceUrl);
 
-  return (
-    <CardShell
-      accent={accent}
-      platformName="X (تويتر)"
-      PlatformIcon={Twitter}
-      targetUrl={post.sourceUrl}
-    >
-      <div className="flex-1 flex justify-center items-center py-5 px-3 bg-gradient-to-b from-white/[0.02] via-transparent to-black/30">
-        <div ref={containerRef} dir="ltr" className="w-full max-w-[550px] flex justify-center">
-          {!rendered && (
-            <div className="flex flex-col items-center justify-center gap-3 text-white/40 py-20">
-              <Twitter size={48} className="opacity-50" style={{ color: accent }} />
-              <span className="text-xs font-bold tracking-wider">جاري التحميل من X…</span>
-            </div>
-          )}
-        </div>
-      </div>
-    </CardShell>
-  );
-};
-
-// ─── Facebook card — text-first, beautifully typeset ────────────────────────
-const FacebookCard: React.FC<{ post: SocialPost }> = ({ post }) => {
-  const accent = '#1877F2';
-  const targetUrl = post.canonicalUrl || post.sourceUrl;
-  const authorName = (post.title || '').trim() || 'منشور على فيسبوك';
-  const excerpt = (post.description || '').trim();
-  const [imgFailed, setImgFailed] = useState(false);
-  const showImage = !!post.image && !imgFailed;
-
-  return (
-    <CardShell
-      accent={accent}
-      platformName="فيسبوك"
-      PlatformIcon={Facebook}
-      targetUrl={targetUrl}
-    >
-      <div className={`flex-1 relative ${showImage ? 'grid grid-cols-1 lg:grid-cols-12 items-stretch' : 'flex flex-col justify-center'}`}>
-        {/* IMAGE COLUMN (right in RTL, top on mobile) */}
-        {showImage && (
-          <div className="lg:col-span-5 relative bg-gradient-to-bl from-slate-950 via-slate-900/80 to-slate-950 flex items-center justify-center p-4 lg:p-5 border-b lg:border-b-0 lg:border-l border-white/[0.06]">
-            <a
-              href={targetUrl}
-              target="_blank"
-              rel="noreferrer"
-              onClick={e => e.stopPropagation()}
-              className="relative block w-full h-full min-h-[260px] lg:min-h-[420px] overflow-hidden rounded-2xl border border-white/10 shadow-2xl group/img bg-slate-950"
-            >
-              <img
-                src={post.image}
-                alt={`صورة منشور ${authorName}`}
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                onError={() => setImgFailed(true)}
-                className="absolute inset-0 w-full h-full object-contain transition-transform duration-700 group-hover/img:scale-[1.04]"
-                style={{
-                  background:
-                    'radial-gradient(circle at center, rgba(15,23,42,0.4) 0%, rgba(2,6,23,0.9) 100%)',
-                }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/30 via-transparent to-transparent pointer-events-none" />
-              <div
-                className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-md border text-[10px] font-bold text-white shadow-lg"
-                style={{ backgroundColor: `${accent}40`, borderColor: `${accent}88` }}
-              >
-                <Facebook size={10} />
-                <span>صورة المنشور</span>
-              </div>
-            </a>
-          </div>
-        )}
-
-        {/* TEXT COLUMN (left in RTL, bottom on mobile) */}
-        <div
-          className={`${showImage ? 'lg:col-span-7' : ''} flex flex-col justify-center px-6 lg:px-9 py-6 lg:py-7 relative`}
-        >
-          {/* Giant decorative quote behind text */}
-          <Quote
-            className="absolute top-4 right-4 w-40 h-40 text-white/[0.03] transform -scale-x-100 pointer-events-none"
-            strokeWidth={1}
-          />
-
-          {/* Author block */}
-          <div className="flex items-center gap-3.5 mb-4 relative z-10">
-            <div
-              className="w-12 h-12 lg:w-[56px] lg:h-[56px] rounded-full flex items-center justify-center shrink-0 text-xl lg:text-2xl font-black text-white shadow-2xl ring-2 ring-white/10"
-              style={{
-                background: `linear-gradient(135deg, ${accent} 0%, ${accent}88 100%)`,
-                boxShadow: `0 10px 30px -8px ${accent}88`,
-              }}
-              aria-hidden="true"
-            >
-              {initialFromName(authorName)}
-            </div>
-            <div className="flex flex-col min-w-0 flex-1">
-              <h3 className="text-white font-heading font-black text-base lg:text-lg leading-tight truncate">
-                {authorName}
-              </h3>
-              <span className="text-white/40 text-[11px] tracking-wider mt-0.5">متابع · فيسبوك</span>
-            </div>
-          </div>
-
-          {/* Subtle divider */}
-          <div className="h-px bg-gradient-to-r from-transparent via-gold-500/25 to-transparent mb-4 relative z-10" />
-
-          {/* Excerpt */}
-          <div className="relative z-10">
-            {excerpt ? (
-              <div className="relative">
-                <Quote
-                  size={18}
-                  className="text-gold-400/70 mb-2 inline-block"
-                  style={{ transform: 'scaleX(-1)' }}
-                  strokeWidth={2.5}
-                />
-                <p className="text-white/90 text-[14.5px] lg:text-[15.5px] leading-[1.9] font-medium whitespace-pre-line">
-                  {excerpt}
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 gap-3 text-white/40">
-                <Facebook size={42} className="opacity-50" style={{ color: accent }} />
-                <span className="text-sm font-bold">منشور على فيسبوك</span>
-                <span className="text-xs text-center max-w-xs">اضغط على الرابط أدناه لقراءته كاملاً</span>
-              </div>
-            )}
-          </div>
-
-          {/* CTA */}
-          <div className="mt-5 relative z-10">
-            <a
-              href={targetUrl}
-              target="_blank"
-              rel="noreferrer"
-              onClick={e => e.stopPropagation()}
-              className="inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-full text-white text-sm font-bold transition-all shadow-xl hover:shadow-2xl hover:scale-[1.02] active:scale-[0.98]"
-              style={{
-                background: `linear-gradient(to left, ${accent}, ${accent}dd)`,
-                boxShadow: `0 8px 25px -6px ${accent}aa`,
-              }}
-            >
-              <ExternalLink size={14} />
-              <span>قراءة المنشور كاملاً</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </CardShell>
-  );
-};
-
-// ─── Slider mechanics ───────────────────────────────────────────────────────
-const GAP = 24;
-const AUTOPLAY_MS = 7000;
-const TRANSITION_MS = 700;
-const REWIND_MS = 1100;
-const CARD_MIN_HEIGHT = 0; // flexible — cards auto-size to content
-
-const SocialPostsSlider: React.FC = () => {
-  // Posts that widgets.js reports as unavailable at runtime (deleted/private X posts)
-  const [runtimeUnavailable, setRuntimeUnavailable] = useState<Set<number>>(new Set());
-  const markUnavailable = useCallback((postId: number) => {
-    setRuntimeUnavailable(prev => {
-      if (prev.has(postId)) return prev;
-      const next = new Set(prev);
-      next.add(postId);
-      return next;
-    });
-  }, []);
-
-  const posts = useMemo(
-    () => SOCIAL_POSTS.filter(p => isPublicPost(p) && !runtimeUnavailable.has(p.id)),
-    [runtimeUnavailable],
-  );
-  const total = posts.length;
-
-  const [current, setCurrent] = useState(0);
-  const [isRewinding, setIsRewinding] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [cardWidth, setCardWidth] = useState(720);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    const update = () => {
-      if (viewportRef.current) {
-        const w = viewportRef.current.offsetWidth;
-        setCardWidth(Math.max(300, w - 8));
-      }
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    if (viewportRef.current) ro.observe(viewportRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  const goTo = useCallback((target: number) => {
-    setCurrent(prev => {
-      const nextIdx = ((target % total) + total) % total;
-      if (prev === total - 1 && nextIdx === 0) {
-        setIsRewinding(true);
-        setTimeout(() => setIsRewinding(false), REWIND_MS);
-      } else {
-        setIsRewinding(false);
-      }
-      return nextIdx;
-    });
-  }, [total]);
-
-  const next = useCallback(() => goTo(current + 1), [current, goTo]);
-  const prev = useCallback(() => goTo(current - 1), [current, goTo]);
-
-  useEffect(() => {
-    if (isPaused) {
-      if (timerRef.current) clearInterval(timerRef.current);
+  const show = useCallback(() => {
+    if (!id || !ref.current || !window.twttr?.widgets?.createTweet) {
+      window.open(post.sourceUrl, '_blank', 'noopener');
       return;
     }
-    timerRef.current = setInterval(() => {
-      setCurrent(c => {
-        const nextIdx = (c + 1) % total;
-        if (c === total - 1 && nextIdx === 0) {
-          setIsRewinding(true);
-          setTimeout(() => setIsRewinding(false), REWIND_MS);
-        }
-        return nextIdx;
-      });
-    }, AUTOPLAY_MS);
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [isPaused, total]);
+    setState('loading');
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      setState(ok ? 'shown' : 'failed');
+    };
+    // The widget only resolves once its iframe is visible and sized; give up after 12 s.
+    const timer = window.setTimeout(() => finish(false), 12000);
+    window.twttr.widgets
+      .createTweet(id, ref.current, { theme: 'dark', lang: 'ar', dnt: true, conversation: 'none', align: 'center' })
+      .then(node => { window.clearTimeout(timer); finish(!!node); })
+      .catch(() => { window.clearTimeout(timer); finish(false); });
+  }, [id, post.sourceUrl]);
 
-  // If a runtime filter removed a post, clamp current index to stay in bounds
-  useEffect(() => {
-    if (current >= total && total > 0) setCurrent(0);
-  }, [current, total]);
+  return (
+    <>
+      <div ref={ref} dir="ltr" className={state === 'idle' || state === 'failed' ? 'hidden' : 'w-full flex justify-center'} />
+      {state === 'failed' && (
+        <p className="text-sm text-white/60 leading-relaxed">تعذّر عرض التغريدة هنا، ربما حُذفت أو أصبحت خاصة.</p>
+      )}
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
+        {state !== 'shown' && state !== 'failed' && (
+          <button
+            type="button"
+            onClick={show}
+            disabled={state === 'loading'}
+            className="inline-flex items-center gap-2 min-h-[44px] text-sm font-heading font-bold text-gold-300 hover:text-gold-200 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400 rounded"
+          >
+            {state === 'loading' ? 'جاري التحميل…' : 'عرض التغريدة هنا'}
+          </button>
+        )}
+        <a
+          href={post.sourceUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 min-h-[44px] text-sm font-heading font-bold text-white/70 hover:text-gold-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400 rounded"
+        >
+          فتح على X <LinkArrow />
+        </a>
+      </div>
+    </>
+  );
+};
 
-  const translateX = -current * (cardWidth + GAP);
-  const duration = isRewinding ? REWIND_MS : TRANSITION_MS;
+const PostCard: React.FC<{ post: SocialPost }> = ({ post }) => {
+  const isX = post.type === 'twitter';
+  const text = isX ? '' : clean(post.description);
+  return (
+    <article className="break-inside-avoid mb-5 p-6 rounded-[20px] border border-white/[0.08] hover:border-gold-400/45 bg-[#0b1324] flex flex-col gap-4 transition-colors">
+      <div className="flex items-center gap-3">
+        <Avatar post={post} />
+        <div className="flex-1 min-w-0">
+          <p className="font-heading font-bold text-white truncate" dir={isX ? 'ltr' : undefined} style={isX ? { textAlign: 'right' } : undefined}>
+            {isX ? handleOf(post.sourceUrl) : post.title.trim()}
+          </p>
+          <p className="text-[13px] text-slate-400 mt-0.5">{isX ? 'منشور على X' : 'متابع · فيسبوك'}</p>
+        </div>
+        {isX ? (
+          <Twitter size={18} className="text-slate-400 shrink-0" aria-label="X" />
+        ) : (
+          <Facebook size={18} className="text-slate-400 shrink-0" aria-label="فيسبوك" />
+        )}
+      </div>
 
-  if (total === 0) {
-    return (
-      <div className="text-center text-white/50 py-12 text-sm">لا توجد منشورات عامة لعرضها حالياً.</div>
-    );
+      {isX ? (
+        <TweetCard post={post} />
+      ) : (
+        <>
+          {text && <p className="text-slate-300 leading-[1.9] line-clamp-6">{text}…</p>}
+          <a
+            href={postUrl(post)}
+            target="_blank"
+            rel="noreferrer"
+            className="self-start inline-flex items-center gap-2 min-h-[44px] text-sm font-heading font-bold text-gold-300 hover:text-gold-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400 rounded"
+          >
+            قراءة المنشور كاملاً <LinkArrow />
+          </a>
+        </>
+      )}
+    </article>
+  );
+};
+
+const SocialPostsSlider: React.FC = () => {
+  const all = useMemo(() => SOCIAL_POSTS.filter(isPublicPost), []);
+  const featured = all.find(p => p.id === FEATURED_ID && p.type === 'facebook');
+  const thanks = all.find(p => p.id === THANKS_ID && p.type === 'facebook');
+  const rest = useMemo(
+    () => all.filter(p => p !== featured && p !== thanks),
+    [all, featured, thanks],
+  );
+
+  const [filter, setFilter] = useState<Filter>('all');
+  const [shown, setShown] = useState(PAGE);
+
+  const countX = all.filter(p => p.type === 'twitter').length;
+  const countFb = all.length - countX;
+
+  // Mix platforms: three Facebook posts, then one X post.
+  const ordered = useMemo(() => {
+    const fb = rest.filter(p => p.type !== 'twitter');
+    const xs = rest.filter(p => p.type === 'twitter');
+    const out: SocialPost[] = [];
+    while (fb.length || xs.length) {
+      out.push(...fb.splice(0, 3));
+      if (xs.length) out.push(xs.shift()!);
+    }
+    return out;
+  }, [rest]);
+
+  const list = filter === 'all' ? ordered : ordered.filter(p => p.type === filter);
+  const visible = list.slice(0, shown);
+  const remaining = list.length - visible.length;
+
+  const chips: { key: Filter; label: string; count: number }[] = [
+    { key: 'all', label: 'الكل', count: all.length },
+    { key: 'facebook', label: 'فيسبوك', count: countFb },
+    { key: 'twitter', label: 'X (تويتر)', count: countX },
+  ];
+
+  if (all.length === 0) {
+    return <div className="text-center text-white/50 py-12 text-sm">لا توجد منشورات عامة لعرضها حالياً.</div>;
   }
 
   return (
-    <div
-      className="relative select-none"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-    >
-      {/* Play/pause control (counter removed) */}
-      <div className="flex items-center justify-center mb-6">
-        <button
-          onClick={() => setIsPaused(p => !p)}
-          className="w-9 h-9 rounded-full bg-white/5 hover:bg-gold-500/20 border border-white/10 hover:border-gold-500/40 flex items-center justify-center text-white/70 hover:text-gold-300 transition-all"
-          aria-label={isPaused ? 'تشغيل' : 'إيقاف'}
-        >
-          {isPaused ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
-        </button>
-      </div>
+    <div className="flex flex-col gap-12">
+      {/* Header */}
+      <header className="flex flex-col items-center gap-4 text-center">
+        <h3 className="text-3xl md:text-5xl font-heading font-black text-white leading-snug">
+          آراء ومنشورات من <span className="text-gold-400">منصات التواصل</span>
+        </h3>
+        <p className="text-slate-400 text-base md:text-lg">ما قاله المتابعون والمعجبون على فيسبوك وتويتر</p>
+        <p className="flex flex-wrap justify-center items-baseline gap-x-5 gap-y-1 text-slate-300">
+          <span><strong className="font-heading font-black text-xl text-white">{ar(all.length)}</strong> منشوراً عاماً</span>
+          <span aria-hidden="true" className="hidden sm:inline text-slate-600">•</span>
+          <span><strong className="font-heading font-black text-xl text-white">{ar(countFb)}</strong> من فيسبوك</span>
+          <span aria-hidden="true" className="hidden sm:inline text-slate-600">•</span>
+          <span><strong className="font-heading font-black text-xl text-white">{ar(countX)}</strong> من X</span>
+        </p>
+      </header>
 
-      {/* Viewport */}
-      <div ref={viewportRef} className="overflow-hidden px-1">
-        <div
-          className="flex items-stretch"
-          dir="ltr"
-          style={{
-            gap: `${GAP}px`,
-            transform: `translateX(${translateX}px)`,
-            transition: `transform ${duration}ms cubic-bezier(0.32, 0.72, 0, 1)`,
-            willChange: 'transform',
-          }}
-        >
-          {posts.map((post, idx) => {
-            const isActive = idx === current;
-            const isAdjacent = Math.abs(idx - current) <= 1
-              || (current === 0 && idx === total - 1)
-              || (current === total - 1 && idx === 0);
-
-            return (
-              <div
-                key={post.id}
-                style={{ width: `${cardWidth}px`, minWidth: `${cardWidth}px` }}
-                className="flex-shrink-0 min-h-[420px]"
-                dir="rtl"
-              >
-                {post.type === 'twitter'
-                  ? <TwitterCard post={post} isActive={isActive || isAdjacent} onUnavailable={markUnavailable} />
-                  : <FacebookCard post={post} />}
+      {/* Featured post */}
+      {featured && (
+        <article className="flex flex-wrap gap-8 md:gap-10 p-7 md:p-12 rounded-[28px] border border-gold-400/35 bg-[#0b1324]">
+          <div className="flex-[999_1_480px] min-w-0 flex flex-col gap-5">
+            <Quote size={44} className="text-gold-400 -scale-x-100" strokeWidth={1.6} aria-hidden="true" />
+            <blockquote className="font-heading font-semibold text-xl md:text-[26px] leading-[1.9] text-white">
+              {clean(featured.description)}…
+            </blockquote>
+          </div>
+          <div className="flex-[1_1_240px] flex flex-col justify-end gap-5 md:border-r md:border-white/[0.08] md:pr-8">
+            <p className="font-heading font-bold text-xs tracking-[0.12em] text-gold-400">منشور مختار</p>
+            <div className="flex items-center gap-3.5">
+              <Avatar post={featured} large />
+              <div>
+                <p className="font-heading font-bold text-lg text-white">{featured.title.trim()}</p>
+                <p className="text-sm text-slate-400 mt-0.5">متابع · فيسبوك</p>
               </div>
-            );
-          })}
+            </div>
+            <a
+              href={postUrl(featured)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-gold-400 hover:bg-gold-300 text-slate-900 font-heading font-bold text-[15px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+            >
+              قراءة المنشور كاملاً <LinkArrow size={16} />
+            </a>
+          </div>
+        </article>
+      )}
+
+      {/* Platform filter */}
+      <div role="group" aria-label="تصفية حسب المنصة" className="flex flex-wrap justify-center gap-3">
+        {chips.map(c => {
+          const on = filter === c.key;
+          return (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => { setFilter(c.key); setShown(PAGE); }}
+              className={`inline-flex items-center gap-2.5 min-h-[46px] px-5 rounded-full font-heading font-bold text-[15px] border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400 ${
+                on
+                  ? 'bg-gold-400 border-gold-400 text-slate-900'
+                  : 'bg-transparent border-white/15 text-slate-300 hover:border-gold-400/50 hover:text-white'
+              }`}
+            >
+              {c.label}
+              <span className={`text-[13px] px-2.5 py-0.5 rounded-full ${on ? 'bg-slate-900/15' : 'bg-white/[0.08] text-slate-200'}`}>
+                {ar(c.count)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Wall */}
+      <div>
+        <div className="columns-1 md:columns-2 lg:columns-3 gap-5">
+          {visible.map(p => <PostCard key={p.id} post={p} />)}
         </div>
-      </div>
-
-      {/* Prev / Next buttons */}
-      <button
-        onClick={prev}
-        className="group absolute right-0 top-1/2 -translate-y-1/2 z-20 w-12 h-12 -mr-2 lg:-mr-6 bg-slate-900/90 hover:bg-gold-500 border border-gold-500/30 hover:border-gold-400 rounded-full flex items-center justify-center text-white hover:text-slate-900 transition-all duration-300 shadow-2xl backdrop-blur-md hover:scale-110"
-        aria-label="السابق"
-      >
-        <ChevronRight size={22} className="group-hover:scale-110 transition-transform" />
-      </button>
-      <button
-        onClick={next}
-        className="group absolute left-0 top-1/2 -translate-y-1/2 z-20 w-12 h-12 -ml-2 lg:-ml-6 bg-slate-900/90 hover:bg-gold-500 border border-gold-500/30 hover:border-gold-400 rounded-full flex items-center justify-center text-white hover:text-slate-900 transition-all duration-300 shadow-2xl backdrop-blur-md hover:scale-110"
-        aria-label="التالي"
-      >
-        <ChevronLeft size={22} className="group-hover:scale-110 transition-transform" />
-      </button>
-
-      {/* Dots pagination */}
-      <div className="flex justify-center items-center gap-1.5 mt-8 flex-wrap px-16 max-w-2xl mx-auto">
-        {posts.map((_, idx) => (
-          <button
-            key={idx}
-            onClick={() => goTo(idx)}
-            className={`transition-all duration-500 rounded-full ${
-              idx === current
-                ? 'w-8 h-2 bg-gradient-to-r from-gold-400 to-gold-500 shadow-lg shadow-gold-500/30'
-                : 'w-2 h-2 bg-white/15 hover:bg-white/30 hover:scale-125'
-            }`}
-            aria-label={`الانتقال إلى المنشور ${idx + 1}`}
-          />
-        ))}
-      </div>
-
-      {/* Progress bar */}
-      <div className="mt-5 h-[2px] bg-white/[0.06] rounded-full overflow-hidden mx-auto max-w-md">
-        {!isPaused && (
-          <div
-            key={current}
-            className="h-full bg-gradient-to-r from-gold-400 to-gold-500 rounded-full shadow-[0_0_10px_rgba(202,138,4,0.5)]"
-            style={{ animation: `slider-progress ${AUTOPLAY_MS}ms linear forwards` }}
-          />
+        {remaining > 0 && (
+          <div className="flex justify-center mt-4">
+            <button
+              type="button"
+              onClick={() => setShown(s => s + PAGE)}
+              className="min-h-[52px] px-8 rounded-full border border-gold-400/50 bg-gold-400/[0.08] hover:bg-gold-400/15 text-gold-200 font-heading font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+            >
+              عرض المزيد ({ar(remaining)} متبقية)
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Hint */}
-      <div className="mt-3 text-center text-white/30 text-xs">
-        {isPaused ? 'متوقف · اضغط زر التشغيل أو أبعد المؤشر' : 'تشغيل تلقائي · مرّر الفأرة للإيقاف'}
-      </div>
-
-      <style>{`
-        @keyframes slider-progress {
-          from { width: 0% }
-          to   { width: 100% }
-        }
-      `}</style>
+      {/* The owner's own thank-you post */}
+      {thanks && (
+        <aside
+          aria-label="رد جميل محمود عزالدين"
+          className="flex flex-wrap items-end gap-8 p-7 md:p-12 rounded-[28px] bg-gold-400 text-[#1c1206]"
+        >
+          <div className="flex-[999_1_480px] min-w-0 flex flex-col gap-4">
+            <p className="font-heading font-bold text-[13px] tracking-[0.12em] text-gold-900">ردٌّ وشكر</p>
+            <p className="font-heading font-semibold text-lg md:text-[22px] leading-[1.9] line-clamp-5">
+              {clean(thanks.description)}…
+            </p>
+            <p className="font-signature font-bold text-3xl md:text-[40px] leading-snug text-[#451a03]">جميل محمود عزالدين</p>
+          </div>
+          <a
+            href={postUrl(thanks)}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 inline-flex items-center gap-2 min-h-[52px] px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-gold-200 font-heading font-bold text-[15px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            مشاهدة الفيديو على فيسبوك <LinkArrow size={16} />
+          </a>
+        </aside>
+      )}
     </div>
   );
 };

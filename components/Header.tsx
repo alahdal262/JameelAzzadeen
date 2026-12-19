@@ -53,22 +53,23 @@ const Header: React.FC<HeaderProps> = ({ activeSection, activeView, scrollToSect
       <div className="container mx-auto px-4 flex justify-between items-center">
         {/* Logo / Name */}
         <div 
-            className="text-2xl font-heading font-bold text-white cursor-pointer flex items-center gap-2"
+            className="text-2xl xl:text-3xl font-heading font-black text-white cursor-pointer flex items-center gap-2 whitespace-nowrap"
             onClick={() => handleNavClick(Section.HOME)}
         >
           <span className="text-gold-500">جميل</span> عزالدين
         </div>
 
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-6">
+        <nav className="hidden md:flex items-center gap-0.5 lg:gap-1.5">
           {navItems.map((item) => (
             <button
               key={item.id}
               onClick={() => handleNavClick(item.id)}
-              className={`text-sm font-medium transition-colors duration-300 ${
+              aria-current={(activeSection === item.id && activeView === 'home') ? 'true' : undefined}
+              className={`px-2 lg:px-3.5 py-2 rounded-full font-heading font-bold text-sm lg:text-base xl:text-[17px] whitespace-nowrap transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-400 ${
                 (activeSection === item.id && activeView === 'home')
-                  ? 'text-gold-500 font-bold' 
-                  : 'text-gray-300 hover:text-white'
+                  ? 'text-gold-400 bg-white/[0.08]'
+                  : 'text-gray-200 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
               {item.label}
@@ -77,15 +78,15 @@ const Header: React.FC<HeaderProps> = ({ activeSection, activeView, scrollToSect
         </nav>
 
         {/* Social Icons (Desktop) */}
-        <div className="hidden md:flex items-center gap-4">
+        <div className="hidden lg:flex items-center gap-4">
           <a href="https://twitter.com/gamilaz1" target="_blank" rel="noreferrer" className="text-gray-300 hover:text-[#1DA1F2] transition-colors">
-            <Twitter size={20} />
+            <Twitter size={22} />
           </a>
           <a href="https://www.facebook.com/jamilez2015" target="_blank" rel="noreferrer" className="text-gray-300 hover:text-[#4267B2] transition-colors">
-            <Facebook size={20} />
+            <Facebook size={22} />
           </a>
           <a href="https://www.youtube.com/channel/UC6w3x_g5oIPabiTR4BOsGXw/videos" target="_blank" rel="noreferrer" className="text-gray-300 hover:text-[#FF0000] transition-colors">
-            <Youtube size={20} />
+            <Youtube size={22} />
           </a>
         </div>
 

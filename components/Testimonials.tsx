@@ -132,22 +132,8 @@ const Testimonials: React.FC<TestimonialsProps> = ({ items }) => {
           <div className="h-px flex-1 bg-gradient-to-r from-gold-500/40 via-gold-500/15 to-transparent"></div>
         </div>
 
-        {/* Slider sub-section header */}
-        <div className="mb-12 text-center">
-          <h3 className="text-3xl md:text-4xl font-heading font-black text-white">
-            آراء ومنشورات من <span className="text-gold-400">منصات التواصل</span>
-          </h3>
-          <p className="text-white/50 mt-3 text-sm md:text-base">
-            ما قاله المتابعون والمعجبون على فيسبوك وتويتر
-          </p>
-        </div>
-
-        {/* Slider container */}
-        <div className="relative bg-slate-900/40 backdrop-blur-sm rounded-3xl p-6 md:p-10 shadow-2xl border border-white/10">
-          {/* Gold edge top */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-px bg-gradient-to-r from-transparent via-gold-500/60 to-transparent"></div>
-          <SocialPostsSlider />
-        </div>
+        {/* Social posts wall: header, featured post, filter, cards, thank-you note */}
+        <SocialPostsSlider />
       </div>
     </section>
   );
