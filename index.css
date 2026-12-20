@@ -189,13 +189,10 @@ img:not([src]), img[src=""] {
 }
 
 /* ── 12. Reduce motion for users who prefer it ──────────────────────────── */
+/* Animations are NOT switched off here: fx.css ([data-fx-calm]) swaps travel and
+   parallax for gentle fades, glow and colour, so the site still feels alive. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+  html, * { scroll-behavior: auto !important; }
 }
 
 /* ── 13. Scrollbar styling (subtle, theme-aware) ────────────────────────── */

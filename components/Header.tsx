@@ -56,7 +56,7 @@ const Header: React.FC<HeaderProps> = ({ activeSection, activeView, scrollToSect
             className="text-2xl xl:text-3xl font-heading font-black text-white cursor-pointer flex items-center gap-2 whitespace-nowrap"
             onClick={() => handleNavClick(Section.HOME)}
         >
-          <span className="text-gold-500">جميل</span> عزالدين
+          <span className="md:hidden xl:inline text-gray-300 font-bold text-lg xl:text-xl">الإعلامي <span className="text-gold-500" aria-hidden="true">.</span></span> <span className="text-gold-500">جميل</span> عزالدين
         </div>
 
         {/* Desktop Nav */}

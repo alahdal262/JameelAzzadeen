@@ -13,7 +13,7 @@
 const CARD_SEL =
   'article, blockquote, [class*="rounded-2xl"], [class*="rounded-3xl"], [class*="rounded-[2"]';
 const HEAD_SEL = 'main h2, main h3, section h2, section h3';
-const SKIP_SEL = 'header, nav, .fixed, [role="dialog"], [aria-modal="true"], iframe, twitter-widget';
+const SKIP_SEL = '[data-hero], header, nav, .fixed, [role="dialog"], [aria-modal="true"], iframe, twitter-widget';
 
 const reduceMq = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
